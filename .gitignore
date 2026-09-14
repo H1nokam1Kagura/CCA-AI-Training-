@@ -2,3 +2,7 @@
 *.bak
 __pycache__/
 *.pyc
+
+# normalize_loudness.py scratch files (it writes temps beside the target)
+tmp*.mp3
+*.best

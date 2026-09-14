@@ -4,6 +4,11 @@ Interactive podcast player and quiz system for the **Claude Certified Architect 
 16 audio episodes, 8 module quizzes, AI-generated remedial lessons, and a downloadable
 knowledge-profile certificate that feeds directly into Claude for personalised further study.
 
+Alongside it sits a second, shorter series — **Agent Engineering, Demystified** (3 episodes) —
+which covers the same territory as commentary rather than exam prep. It ships as audio and
+scripts only; see [Second series](#second-series--agent-engineering-demystified) for why it is
+not in the player yet.
+
 ## Quick Start
 
 The player runs as a local HTML file — it needs a web server (not `file://`) for audio to work.
@@ -23,10 +28,16 @@ python -m http.server 8000
 | File | Purpose |
 |------|---------|
 | `index.html` | Podcast player — episodes, quizzes, certificate |
-| `Lesson_01_*.mp3 … Lesson_16_*.mp3` | TTS-HD audio for all 16 episodes |
-| `generate_podcasts_v2.py` | Episode content source (text, voice, speed) |
+| `Lesson_01_*.mp3 … Lesson_16_*.mp3` | TTS-HD audio for the 16 CCA episodes |
+| `generate_podcasts_v2.py` | CCA episode content source (text, voice, speed) |
+| `Episode_01_*.mp3 … Episode_03_*.mp3` | Audio for the Agent Engineering series |
+| `agent-engineering/` | Scripts and generator for that series |
+| `normalize_loudness.py` | Brings every MP3 here to one loudness (see below) |
 
-## Episode List
+All 19 MP3s are MP3 / 24 kHz / mono / 160 kbps at **−16 LUFS, true peak ≤ −1 dBTP**,
+so nothing jumps in volume when you move between episodes or between the two series.
+
+## CCA Episode List
 
 | # | Title | Tag |
 |---|-------|-----|
@@ -79,6 +90,74 @@ python generate_audio.py               # all 16 (~$5.40 at tts-1-hd)
 ```
 
 Requires `OPENAI_API_KEY` set as an environment variable or in a `.env` file.
+
+## Second series — Agent Engineering, Demystified
+
+Three episodes on what building an autonomous agent actually is once the mythology is
+stripped away. Standalone — no quizzes, no exam framing, and no dependency on the CCA set.
+
+| # | Title | Runtime |
+|---|-------|---------|
+| 01 | The Machine Learning Mirror — prompts are weights, workflows are architectures | 13.2 min |
+| 02 | The Hidden Tax — context economics and the compression engine | 12.9 min |
+| 03 | The Independence Boundary — evaluation, governance, unforgiving environments | 11.5 min |
+
+Scripts and generator live in `agent-engineering/`; re-render with:
+
+```powershell
+cd agent-engineering
+.\generate_podcasts.ps1 -Format mp3        # writes the player-compatible MP3s
+```
+
+**Not in the player yet, deliberately.** `index.html` builds its sidebar with
+`for (i = 0; i < 8; i++)`, pairing `EPISODES[i*2]` and `EPISODES[i*2+1]` with
+`QUIZ_DATA[i]`. Appending these three to `EPISODES` would leave them invisible in the
+sidebar (the loop stops at 16) while still being reachable by the next/previous
+controls, and episode 17 would look up `QUIZ_DATA[8]`, which is `undefined`, and throw.
+Listing a second series needs three real changes: drive the sidebar off the array
+length rather than a literal 8, group episodes by series, and make the quiz CTA
+tolerate an episode that has no quiz. Until then, play these three directly from the
+repo root.
+
+## Loudness
+
+The 16 CCA episodes were published between −23.9 and −27.5 LUFS — a 3.6 LU spread
+within the series, and 8–11 LU below the usual podcast target. `normalize_loudness.py`
+brings everything to −16 LUFS / −1.5 dBTP.
+
+It measures each file and re-encodes it with a flat gain plus a limiter, rather than
+using `loudnorm`. loudnorm is the obvious tool and it does not work here: several of
+these files pair quiet speech with a near-0 dBFS transient (Lesson 01 is −23.9 LUFS
+with a −0.8 dBFS peak), so the linear correction it wants would clip, it falls back to
+dynamic mode without saying so, and lands over a decibel light. A flat gain moves
+integrated loudness by exactly the gain applied, and the gain is iterated — always
+re-encoding from the original — until the result is within 0.15 LU. Each published
+file is therefore one encode generation off its original however many attempts that
+took.
+
+Two details in there are load-bearing, and both were found by measuring the output
+rather than trusting the filter:
+
+- **`alimiter` runs with `level=disabled`.** That option defaults to *on* and
+  auto-levels output up to the limit, which stops the ceiling being a ceiling: with it
+  enabled, sweeping the ceiling −1.5 → −9 dB left true peak pinned at 0.0 dBTP and made
+  the file progressively *louder*, −16.3 → −12.4 LUFS.
+- **Limiting happens on 4× oversampled audio.** `alimiter` caps sample peak, and
+  capping sample peak does not cap true peak — limiting at −1.5 dBFS at 24 kHz produced
+  files measuring up to **+2.2 dBTP**, since the inter-sample peaks go higher than the
+  samples and the MP3 encoder adds overshoot. Resampling to 96 kHz first puts those
+  peaks onto real samples the limiter can act on.
+
+Both loudness and true peak are acceptance criteria: a re-encode missing either is not
+installed and the original is left untouched.
+
+```powershell
+python normalize_loudness.py --dry-run    # measure only, change nothing
+python normalize_loudness.py              # normalise in place
+```
+
+It skips files already within 0.5 LU of target, so re-running costs nothing and adds no
+further lossy generation. Pre-normalisation audio remains in git history.
 
 ## License
 
