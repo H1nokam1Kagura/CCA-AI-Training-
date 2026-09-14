@@ -71,6 +71,14 @@
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
+  .series-header {
+    padding: 14px 16px 7px;
+    font-size: 10px; font-family: var(--mono); color: var(--muted);
+    font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    border-bottom: 1px solid var(--border2);
+    background: var(--surface);
+  }
+  .series-header + .module-header { padding-top: 6px; }
 
   /* Episode items */
   .ep-item {
@@ -316,7 +324,7 @@
     <div class="topbar-stats">
       <div class="stat"><div class="stat-val" id="stat-played">0</div><div class="stat-lbl">Played</div></div>
       <div class="stat"><div class="stat-val" id="stat-quizzes">0</div><div class="stat-lbl">Quizzes</div></div>
-      <div class="stat"><div class="stat-val">16</div><div class="stat-lbl">Episodes</div></div>
+      <div class="stat"><div class="stat-val" id="stat-total">19</div><div class="stat-lbl">Episodes</div></div>
     </div>
     <button class="settings-btn" onclick="openSettings()" title="API Key Settings">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M6.5 1a.5.5 0 000 1h.5v.535A5.504 5.504 0 003.25 8c0 3.038 2.462 5.5 5.5 5.5h.502a5.5 5.5 0 004.748-8.285V4.5h.5a.5.5 0 000-1H6.5zm1.25 8.5V7h1.5v2.5h-1.5zM7 6a1 1 0 112 0 1 1 0 01-2 0z"/></svg>
@@ -337,7 +345,7 @@
         <path d="M19 16v16l14-8-14-8z" fill="var(--faint)"/>
       </svg>
       <div style="font-size:13px">Select an episode from the sidebar</div>
-      <div style="font-size:11px;color:var(--faint)">16 episodes · 8 quizzes · CCA Exam Prep Series</div>
+      <div style="font-size:11px;color:var(--faint)" id="lead-sub">19 episodes · 8 quizzes · 2 series</div>
     </div>
   </main>
 
@@ -417,6 +425,38 @@ let quizSubmitted = false;
 
 const audio = document.getElementById('audio');
 
+/* ─── Series ───────────────────────────────────────────────────────────────
+   Episodes carry an optional `series`; anything without one is CCA, so the 16
+   original entries below need no edit. `num` stays globally unique and is the
+   key for played-state and DOM ids — renumbering per series would collide with
+   the 1..16 already in visitors' localStorage and silently reset their
+   progress. Display numbering is per series, via epLabel(). ─────────────── */
+const SERIES = [
+  { id:"cca",   prefix:"EP", label:"CCA Exam Prep",                    quizzes:true  },
+  { id:"agent", prefix:"AE", label:"Agent Engineering, Demystified",   quizzes:false },
+];
+
+const epSeries  = ep => ep.series || "cca";
+const seriesEps = id => EPISODES.filter(e => epSeries(e) === id);
+const epIndex   = ep => EPISODES.findIndex(e => e.num === ep.num);
+
+function seriesDef(id) { return SERIES.find(s => s.id === id) || SERIES[0]; }
+
+function epLabel(ep) {
+  const s = seriesDef(epSeries(ep));
+  const n = s.id === "cca" ? ep.num : seriesEps(s.id).indexOf(ep) + 1;
+  return `${s.prefix} ${String(n).padStart(2, "0")}`;
+}
+
+/* The quiz covering an episode, or null when it has none. Quizzes pair CCA
+   episodes two at a time; any other series returns null. The bounds check
+   matters: without it an episode past the paired range indexes off the end of
+   QUIZ_DATA and every caller throws on `quiz.eps`. */
+function quizForEp(ep) {
+  if (!ep || !seriesDef(epSeries(ep)).quizzes) return null;
+  return QUIZ_DATA[Math.floor((ep.num - 1) / 2)] || null;
+}
+
 /* ─── Episode data ─────────────────────────────────────────────────────── */
 const EPISODES = [
   { num:  1, file:"Lesson_01_Why_People_Fail_the_CCA_Exam.mp3",              title:"Why People Fail the CCA Exam",                duration:"~8 min",  tag:"Foundations",    tagColor:"#0369a1", tagBg:"#e0f2fe",
@@ -451,6 +491,14 @@ const EPISODES = [
     concepts:["what must be true for output to be useful","minimal schema design","validation as schema purpose","actionable not available information","over-specifying schema failure mode"] },
   { num: 16, file:"Lesson_16_Validating_Unstructured_Outputs.mp3",           title:"Validating Unstructured Outputs",             duration:"~10 min", tag:"Validation",     tagColor:"#14532d", tagBg:"#dcfce7",
     concepts:["presence vs accuracy","five-layer validation funnel","structural / semantic / grounded truth","consistency check layer","cross-pass validation","managing disagreement vs forcing truth"] },
+
+  /* ── Agent Engineering, Demystified — standalone, no quizzes ──────────── */
+  { num: 17, series:"agent", file:"Episode_01_The_Machine_Learning_Mirror.mp3",                  title:"The Machine Learning Mirror",       duration:"~13 min", tag:"Foundations",    tagColor:"#0369a1", tagBg:"#e0f2fe",
+    concepts:["prompts are model weights","workflow diagram as architecture","natural-language gradients","the text-based optimizer loop","discrete loss landscapes","vanishing gradients on flat scores","overfitting and prompt bloat","catastrophic forgetting","reward hacking"] },
+  { num: 18, series:"agent", file:"Episode_02_Context_Economics_and_the_Compression_Engine.mp3", title:"The Hidden Tax — Context Economics", duration:"~13 min", tag:"Context Design", tagColor:"#1e3a8a", tagBg:"#dbeafe",
+    concepts:["sample inefficiency without gradients","quadratic context re-transmission","prefill dominates reasoning cost","subagents as compression engines","compression ratio as the metric","prefix caching","append-only context discipline"] },
+  { num: 19, series:"agent", file:"Episode_03_The_Independence_Boundary.mp3",                    title:"The Independence Boundary",         duration:"~12 min", tag:"Validation",     tagColor:"#14532d", tagBg:"#dcfce7",
+    concepts:["the actor must not be the scorer","deterministic checks over self-reflection","heterogeneous judge models","spend on the judge, not the worker","six checks for reading research","harness portability across models","multi-agent credit assignment","irreversible side effects"] },
 ];
 
 /* ─── Quiz data (8 modules × 5 questions) ─────────────────────────────── */
@@ -661,20 +709,44 @@ const QUIZ_DATA = [
 function buildSidebar() {
   const list = document.getElementById('ep-list');
   list.innerHTML = '';
-  for (let i = 0; i < 8; i++) {
-    const ep1 = EPISODES[i * 2];
-    const ep2 = EPISODES[i * 2 + 1];
-    const quiz = QUIZ_DATA[i];
 
-    // Module header
-    const hdr = document.createElement('div');
-    hdr.className = 'module-header';
-    hdr.textContent = `Module ${i + 1}`;
-    list.appendChild(hdr);
+  const header = (cls, text) => {
+    const h = document.createElement('div');
+    h.className = cls;
+    h.textContent = text;
+    list.appendChild(h);
+  };
 
-    list.appendChild(makeEpItem(ep1));
-    list.appendChild(makeEpItem(ep2));
-    list.appendChild(makeQuizItem(quiz));
+  for (const s of SERIES) {
+    const eps = seriesEps(s.id);
+    if (!eps.length) continue;
+
+    if (s.quizzes) {
+      // Quizzed series: one module per quiz, each covering the episodes that
+      // quiz names. Driven off QUIZ_DATA rather than a literal module count,
+      // and off quiz.eps rather than i*2, so adding episodes to another series
+      // cannot shift or drop a module.
+      header('series-header', s.label);
+      QUIZ_DATA.forEach((quiz, i) => {
+        header('module-header', `Module ${i + 1}`);
+        quiz.eps
+          .map(n => EPISODES.find(e => e.num === n))
+          .filter(Boolean)
+          .forEach(ep => list.appendChild(makeEpItem(ep)));
+        list.appendChild(makeQuizItem(quiz));
+      });
+
+      // Any episode of this series not claimed by a quiz still has to appear.
+      const quizzed = new Set(QUIZ_DATA.flatMap(q => q.eps));
+      const rest    = eps.filter(e => !quizzed.has(e.num));
+      if (rest.length) {
+        header('module-header', 'Unpaired');
+        rest.forEach(ep => list.appendChild(makeEpItem(ep)));
+      }
+    } else {
+      header('series-header', s.label);
+      eps.forEach(ep => list.appendChild(makeEpItem(ep)));
+    }
   }
 }
 
@@ -683,7 +755,7 @@ function makeEpItem(ep) {
   d.className = 'ep-item' + (played[ep.num] ? ' played' : '');
   d.id = 'ep-' + ep.num;
   d.innerHTML = `
-    <div class="ep-num">${String(ep.num).padStart(2,'0')}</div>
+    <div class="ep-num">${epLabel(ep).split(' ')[1]}</div>
     <div class="ep-info">
       <div class="ep-name">${ep.title}</div>
       <div class="ep-meta">
@@ -750,33 +822,34 @@ function loadEp(ep) {
   audio.playbackRate = SPEEDS[speedIdx];
   audio.play().catch(() => {});
 
-  document.getElementById('topbar-title').textContent = `EP ${String(ep.num).padStart(2,'0')} — ${ep.title}`;
-  document.getElementById('pname').innerHTML = `<strong>EP ${String(ep.num).padStart(2,'0')}</strong> — ${ep.title}`;
+  document.getElementById('topbar-title').textContent = `${epLabel(ep)} — ${ep.title}`;
+  document.getElementById('pname').innerHTML = `<strong>${epLabel(ep)}</strong> — ${ep.title}`;
   renderEpPanel(ep);
 }
 
 function renderEpPanel(ep) {
-  const pairIdx    = Math.floor((ep.num - 1) / 2);
-  const quiz       = QUIZ_DATA[pairIdx];
-  const quizReady  = quiz.eps.every(n => played[n]);
-  const quizDone   = !!quizState[quiz.id];
+  const quiz       = quizForEp(ep);          // null for episodes with no quiz
+  const quizIdx    = quiz ? QUIZ_DATA.indexOf(quiz) : -1;
+  const quizReady  = !!quiz && quiz.eps.every(n => played[n]);
+  const quizDone   = !!quiz && !!quizState[quiz.id];
 
   const tagHtml   = `<span class="tag" style="background:${ep.tagBg};color:${ep.tagColor};font-size:11px;padding:3px 10px">${ep.tag}</span>`;
   const chipsHtml = ep.concepts.map(c => `<span class="chip">${c}</span>`).join('');
-  const prevDis   = ep.num === 1  ? 'disabled' : '';
-  const nextDis   = ep.num === 16 ? 'disabled' : '';
+  const idx       = epIndex(ep);
+  const prevDis   = idx <= 0                   ? 'disabled' : '';
+  const nextDis   = idx >= EPISODES.length - 1 ? 'disabled' : '';
 
   let quizBtnHtml = '';
   if (quizReady && !quizDone) {
-    quizBtnHtml = `<div style="margin-top:10px"><button class="nav-btn quiz-cta" style="width:100%" onclick="loadQuiz(QUIZ_DATA[${pairIdx}])">📝 Take ${quiz.title} →</button></div>`;
+    quizBtnHtml = `<div style="margin-top:10px"><button class="nav-btn quiz-cta" style="width:100%" onclick="loadQuiz(QUIZ_DATA[${quizIdx}])">📝 Take ${quiz.title} →</button></div>`;
   } else if (quizDone) {
     const sc = quizState[quiz.id].score, tot = quiz.questions.length;
-    quizBtnHtml = `<div style="margin-top:10px"><button class="nav-btn" style="width:100%;opacity:.7" onclick="loadQuiz(QUIZ_DATA[${pairIdx}])">✓ ${quiz.title} — ${sc}/${tot} · Review</button></div>`;
+    quizBtnHtml = `<div style="margin-top:10px"><button class="nav-btn" style="width:100%;opacity:.7" onclick="loadQuiz(QUIZ_DATA[${quizIdx}])">✓ ${quiz.title} — ${sc}/${tot} · Review</button></div>`;
   }
 
   document.getElementById('main-panel').innerHTML = `
     <div class="ep-label">▶ Now playing</div>
-    <div class="ep-big-num">${String(ep.num).padStart(2,'0')}</div>
+    <div class="ep-big-num">${epLabel(ep).split(' ')[1]}</div>
     <div class="ep-big-title">${ep.title}</div>
     <div class="ep-tag-row">${tagHtml}<span class="ep-dur">${ep.duration}</span></div>
     <div class="concepts-block">
@@ -894,9 +967,9 @@ async function showResults(quiz, answers) {
   const verdict = perfect ? '✓ PERFECT' : score >= 3 ? '✓ PASS' : '✗ NEEDS REVIEW';
 
   const nextEpNum = quiz.eps[1] + 1;
-  const hasNext   = nextEpNum <= 16;
-  const nextBtn   = hasNext
-    ? `<button class="nav-btn primary" onclick="loadEp(EPISODES[${nextEpNum - 1}])">Next: EP ${String(nextEpNum).padStart(2,'0')} →</button>`
+  const nextIdx   = EPISODES.findIndex(e => e.num === nextEpNum && epSeries(e) === 'cca');
+  const nextBtn   = nextIdx > -1
+    ? `<button class="nav-btn primary" onclick="loadEp(EPISODES[${nextIdx}])">Next: ${epLabel(EPISODES[nextIdx])} →</button>`
     : `<button class="nav-btn" disabled>Series Complete ✓</button>`;
 
   // Show certificate block if all 8 quizzes are done (checked after this quiz saves)
@@ -1034,12 +1107,14 @@ audio.addEventListener('pause', setPlayIcon);
 function skip(s) { audio.currentTime = Math.max(0, audio.currentTime + s); }
 
 function prevEp() {
-  if (!currentEp || currentEp.num === 1) return;
-  loadEp(EPISODES[currentEp.num - 2]);
+  if (!currentEp) return;
+  const i = epIndex(currentEp);
+  if (i > 0) loadEp(EPISODES[i - 1]);
 }
 function nextEp() {
-  if (!currentEp || currentEp.num === 16) return;
-  loadEp(EPISODES[currentEp.num]);
+  if (!currentEp) return;
+  const i = epIndex(currentEp);
+  if (i > -1 && i < EPISODES.length - 1) loadEp(EPISODES[i + 1]);
 }
 
 // ── KEY FIX: no auto-advance on episode end ──
@@ -1055,13 +1130,20 @@ function showEndedCard() {
   if (!panel) return;
   panel.querySelector('.ended-banner')?.remove();
 
-  const pairIdx   = Math.floor((currentEp.num - 1) / 2);
-  const quiz      = QUIZ_DATA[pairIdx];
-  const quizReady = quiz.eps.every(n => played[n]);
-  const quizDone  = !!quizState[quiz.id];
+  const quiz      = quizForEp(currentEp);    // null for episodes with no quiz
+  const quizIdx   = quiz ? QUIZ_DATA.indexOf(quiz) : -1;
+  const quizReady = !!quiz && quiz.eps.every(n => played[n]);
+  const quizDone  = !!quiz && !!quizState[quiz.id];
 
   const banner = document.createElement('div');
   banner.className = 'ended-banner';
+
+  // "Last episode" means last of THIS series, not of the whole list: otherwise
+  // finishing CCA 16 reads as "more to come" purely because another series
+  // follows it in EPISODES.
+  const sibling  = seriesEps(epSeries(currentEp));
+  const isLast   = sibling[sibling.length - 1].num === currentEp.num;
+  const seriesNm = seriesDef(epSeries(currentEp)).label;
 
   if (quizReady && !quizDone) {
     banner.innerHTML = `
@@ -1069,15 +1151,15 @@ function showEndedCard() {
         <strong>Episode complete.</strong>
         ${quiz.title} is now unlocked — test what you know.
       </div>
-      <button class="nav-btn quiz-cta" style="flex:none;padding:8px 16px;font-size:12px" onclick="loadQuiz(QUIZ_DATA[${pairIdx}])">Take Quiz →</button>`;
-  } else if (currentEp.num < 16) {
+      <button class="nav-btn quiz-cta" style="flex:none;padding:8px 16px;font-size:12px" onclick="loadQuiz(QUIZ_DATA[${quizIdx}])">Take Quiz →</button>`;
+  } else if (!isLast) {
     banner.innerHTML = `
       <div class="ended-text">
         <strong>Episode complete.</strong>
         Select the next episode to continue.
       </div>`;
   } else {
-    banner.innerHTML = `<div class="ended-text"><strong>Series complete.</strong> All 16 episodes done.</div>`;
+    banner.innerHTML = `<div class="ended-text"><strong>Series complete.</strong> All ${sibling.length} episodes of ${seriesNm} done.</div>`;
   }
   panel.appendChild(banner);
 
@@ -1113,10 +1195,10 @@ function markPlayed(ep) {
   if (el) el.classList.add('played');
   document.getElementById('stat-played').textContent = Object.keys(played).length;
 
-  // Unlock quiz if both eps in pair are now played
-  const pairIdx = Math.floor((ep.num - 1) / 2);
-  const quiz    = QUIZ_DATA[pairIdx];
-  if (quiz.eps.every(n => played[n])) refreshQuizSidebar(quiz.id);
+  // Unlock quiz if both eps in pair are now played (episodes in a series
+  // without quizzes simply have none to unlock)
+  const quiz = quizForEp(ep);
+  if (quiz && quiz.eps.every(n => played[n])) refreshQuizSidebar(quiz.id);
 }
 
 function cycleSpeed() {
@@ -1423,6 +1505,9 @@ document.addEventListener('keydown', e => {
 
 /* ─── Init ─────────────────────────────────────────────────────────────── */
 buildSidebar();
+document.getElementById('stat-total').textContent   = EPISODES.length;
+document.getElementById('lead-sub').textContent     =
+  `${EPISODES.length} episodes · ${QUIZ_DATA.length} quizzes · ${SERIES.filter(s => seriesEps(s.id).length).length} series`;
 document.getElementById('stat-played').textContent  = Object.keys(played).length;
 document.getElementById('stat-quizzes').textContent = Object.keys(quizState).length;
 refreshCertSidebar();

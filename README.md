@@ -5,9 +5,8 @@ Interactive podcast player and quiz system for the **Claude Certified Architect 
 knowledge-profile certificate that feeds directly into Claude for personalised further study.
 
 Alongside it sits a second, shorter series — **Agent Engineering, Demystified** (3 episodes) —
-which covers the same territory as commentary rather than exam prep. It ships as audio and
-scripts only; see [Second series](#second-series--agent-engineering-demystified) for why it is
-not in the player yet.
+which covers the same territory as commentary rather than exam prep. Both series are listed in
+the player; the Agent Engineering episodes have no quizzes and do not affect the certificate.
 
 ## Quick Start
 
@@ -109,15 +108,28 @@ cd agent-engineering
 .\generate_podcasts.ps1 -Format mp3        # writes the player-compatible MP3s
 ```
 
-**Not in the player yet, deliberately.** `index.html` builds its sidebar with
-`for (i = 0; i < 8; i++)`, pairing `EPISODES[i*2]` and `EPISODES[i*2+1]` with
-`QUIZ_DATA[i]`. Appending these three to `EPISODES` would leave them invisible in the
-sidebar (the loop stops at 16) while still being reachable by the next/previous
-controls, and episode 17 would look up `QUIZ_DATA[8]`, which is `undefined`, and throw.
-Listing a second series needs three real changes: drive the sidebar off the array
-length rather than a literal 8, group episodes by series, and make the quiz CTA
-tolerate an episode that has no quiz. Until then, play these three directly from the
-repo root.
+These appear in the player under their own sidebar heading, numbered `AE 01`–`AE 03`.
+
+Adding them was not a matter of appending to `EPISODES`. The sidebar used to be built by
+`for (i = 0; i < 8; i++)` pairing `EPISODES[i*2]`/`EPISODES[i*2+1]` with `QUIZ_DATA[i]`,
+and three call sites looked a quiz up as `QUIZ_DATA[Math.floor((num-1)/2)]` without a
+bounds check. A naive append left episode 17 invisible in the sidebar yet reachable from
+the next/previous controls, and opening it threw
+`TypeError: Cannot read properties of undefined (reading 'eps')` — verified against the
+old file, not assumed. Four changes fixed it:
+
+- the sidebar iterates `SERIES`, and within a quizzed series iterates `QUIZ_DATA` and
+  each quiz's own `eps`, so module count is never a literal;
+- `quizForEp(ep)` returns `null` for an episode with no quiz, and the three call sites
+  (`renderEpPanel`, `showEndedCard`, `markPlayed`) handle `null`;
+- `prevEp`/`nextEp` walk by array index rather than assuming `num === index + 1`;
+- "series complete" is judged against the last episode *of that series*.
+
+Episode `num` stays globally unique (17–19) because it keys `played` state and DOM ids —
+renumbering per series would collide with the 1–16 already in visitors' `localStorage`
+and silently reset their progress. Display numbering is per series via `epLabel()`.
+
+The 8 CCA quizzes, their unlock rules and the certificate gate are untouched.
 
 ## Loudness
 
